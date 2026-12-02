@@ -953,8 +953,11 @@ function fotoKachel(f, mitName) {
   if (text) box.append(h('span', { class: 'cap' }, text));
   return box;
 }
+// Nur echte Base64-Bilddaten gelten als Vorschau (schützt vor kaputten Einträgen im Gerätespeicher).
+const istBild = x => typeof x === 'string' && x.length > 100;
 function fuelleKachel(box, id) {
   const alt = box.querySelector('img, .leer'); if (alt) alt.remove();
+  if (THUMB[id] !== undefined && THUMB[id] !== '' && !istBild(THUMB[id])) delete THUMB[id];
   if (THUMB[id]) box.prepend(h('img', { src: 'data:image/jpeg;base64,' + THUMB[id], alt: '', loading: 'lazy' }));
   else { box.prepend(h('span', { class: 'leer' }, THUMB[id] === '' ? '📄' : '…')); if (THUMB[id] === undefined && WARTE.indexOf(id) < 0) WARTE.push(id); }
 }
@@ -966,7 +969,7 @@ async function holeVorschau() {
       let ids = WARTE.splice(0, 12).filter(id => THUMB[id] === undefined);
       if (!ids.length) continue;
       const lokal = await Promise.all(ids.map(id => DB.get('img', id)));
-      ids.forEach((id, i) => { if (lokal[i]) { THUMB[id] = lokal[i]; document.querySelectorAll('.ph[data-fid="' + id + '"]').forEach(b => fuelleKachel(b, id)); } });
+      ids.forEach((id, i) => { if (!istBild(lokal[i])) lokal[i] = null; else { THUMB[id] = lokal[i]; document.querySelectorAll('.ph[data-fid="' + id + '"]').forEach(b => fuelleKachel(b, id)); } });
       ids = ids.filter((id, i) => !lokal[i]);
       if (!ids.length) continue;
       let r;
@@ -987,9 +990,14 @@ function zeigeBild(f) {
   const zu = () => { vw.classList.remove('on'); img.removeAttribute('src'); zeigeBild.id = null; };
   vw.querySelector('button').onclick = zu; vw.onclick = ev => { if (ev.target === vw) zu(); };
   txt.replaceChildren(h('b', {}, dDe(f.datum) + ' · ' + objLabel(f.objekt)), h('div', {}, [f.name, f.art === 'Sonstiges' ? '' : t(f.art), f.notiz].filter(Boolean).join(' · ')));
-  if (THUMB[f.id]) img.src = 'data:image/jpeg;base64,' + THUMB[f.id]; else img.removeAttribute('src');
+  if (istBild(THUMB[f.id])) img.src = 'data:image/jpeg;base64,' + THUMB[f.id]; else img.removeAttribute('src');
+  const hinweis = h('div', { class: 'small', style: 'opacity:.75;margin-top:6px' }, t('wirdGeladen'));
+  txt.append(hinweis);
   vw.classList.add('on'); zeigeBild.id = f.id;
-  call('bild', { id: f.id }).then(r => { if (zeigeBild.id === f.id && r && r.data) img.src = 'data:' + r.mime + ';base64,' + r.data; }).catch(() => { });
+  call('bild', { id: f.id }).then(r => {
+    if (zeigeBild.id !== f.id) return;
+    if (r && r.data) { img.src = 'data:' + r.mime + ';base64,' + r.data; hinweis.remove(); } else hinweis.textContent = t('fehler');
+  }).catch(e => { if (zeigeBild.id === f.id) hinweis.textContent = t('fehler') + ': ' + fehlerText(e); });
 }
 
 /* ---------- Fotos je Baustelle ---------- */
@@ -1058,7 +1066,8 @@ const DB = (() => {
   const tx = async (store, mode, fn) => {
     const d = await oeffnen(); if (!d) return null;
     return new Promise(res => {
-      try { const x = d.transaction(store, mode); const r = fn(x.objectStore(store)); x.oncomplete = () => res(r && r.result !== undefined ? r.result : true); x.onerror = x.onabort = () => res(null); }
+      // Lesen: fehlt der Eintrag, null liefern (nicht true) – sonst hält die App „true“ für ein Vorschaubild und zeigt ein kaputtes Bild (Fehler bis v3.4).
+      try { const x = d.transaction(store, mode); const r = fn(x.objectStore(store)); x.oncomplete = () => res(r && r.result !== undefined ? r.result : (mode === 'readonly' ? null : true)); x.onerror = x.onabort = () => res(null); }
       catch (e) { res(null); }
     });
   };
