@@ -1263,6 +1263,19 @@ async function ladeMonat(monat, maId) {
   RB.laedt = false;
   if ((TAB === 'woche' || (TAB === 'team' && ADM_RB)) && !beschaeftigt()) zeichne();
 }
+function verlaufKarte(D, wechsel) {
+  const zelle = (x, fett) => h('td', { style: 'padding:7px 4px;text-align:right;white-space:nowrap' + (fett ? ';font-weight:700' : '') }, x);
+  const kopf = ['Monat', 'Std.', 'Arbeitstage', 'Urlaub', 'Krank'].map((x, i) => h('th', { style: 'padding:6px 4px;font-size:12px;color:var(--muted);font-weight:600;text-align:' + (i ? 'right' : 'left') }, x));
+  const ges = D.verlauf.reduce((g, m) => { g.stunden += m.stunden; g.arbeitstage += m.arbeitstage; g.urlaub += m.urlaub; g.krank += m.krank; return g; }, { stunden: 0, arbeitstage: 0, urlaub: 0, krank: 0 });
+  const zeilen = D.verlauf.map(m => h('tr', { style: 'border-top:1px solid var(--line);cursor:pointer' + (m.monat === D.monat ? ';background:var(--acc-bg, #e8f0fc)' : ''), onclick: () => { if (m.monat !== D.monat) { wechsel(m.monat); window.scrollTo(0, 0); } } },
+    h('td', { style: 'padding:7px 4px;white-space:nowrap' }, (m.monat === D.monat ? '▸ ' : '') + monatName(m.monat)),
+    zelle(zahl(m.stunden)), zelle(m.arbeitstage || '–'), zelle(m.urlaub || '–'), zelle(m.krank || '–')));
+  const summe = h('tr', { style: 'border-top:2px solid var(--line)' }, h('td', { style: 'padding:7px 4px;font-weight:700' }, 'Gesamt'),
+    zelle(zahl(ges.stunden), true), zelle(ges.arbeitstage, true), zelle(ges.urlaub, true), zelle(ges.krank, true));
+  return h('div', { class: 'card' }, h('h2', {}, 'Monatsübersicht'),
+    h('div', { class: 'xs muted' }, 'Alle Monate seit Beginn der Erfassung. Monat antippen: unten erscheinen alle Tage mit Stunden, Objekten und Urlaub.'),
+    h('div', { style: 'overflow-x:auto;margin-top:6px' }, h('table', { style: 'width:100%;border-collapse:collapse;font-size:14.5px' }, h('thead', {}, h('tr', {}, kopf)), h('tbody', {}, zeilen.concat([summe])))));
+}
 function vWoche(v) { rueckblick(v, null); v.append(h('details', { class: 'card' }, h('summary', {}, t('datenschutz')), h('p', { class: 'small' }, t('ds')))); }
 function rueckblick(v, maId) {
   maId = maId || null;
@@ -1285,6 +1298,8 @@ function rueckblick(v, maId) {
       h('div', {}, h('b', {}, Z.krank), h('span', {}, t('Krank'))), h('div', {}, h('b', {}, Z.feiertag), h('span', {}, t('Feiertag')))),
     D.urlaub && !D.urlaub.aktiv ? urlaubKarte(D.urlaub) : null));
   if (D.urlaub && D.urlaub.aktiv) v.append(urlaubKarte(D.urlaub));
+  // Verwaltung: Monatsübersicht des Mitarbeiters (alle Monate seit Beginn der Erfassung), Antippen öffnet den Monat mit allen Tagen.
+  if (!eigen && (D.verlauf || []).length) v.append(verlaufKarte(D, wechsel));
   if (eigen && S.urlaubNaechstes && (!D.urlaub || D.urlaub.jahr !== S.urlaubNaechstes.jahr)) v.append(urlaubKarte(S.urlaubNaechstes));
   if (eigen && (S.urlaubsplan || []).length) v.append(urlaubsplanKarte(S.urlaubsplan, false));
   if (D.fehlend.length) v.append(h('div', { class: 'card' }, h('h2', {}, '⚠ ' + t('fehlend') + ' (' + D.fehlend.length + ')'),
@@ -1400,13 +1415,13 @@ function aTeam(v) {
   A.mitarbeiter.filter(m => m.rolle !== 'Admin').forEach(m => {
     const linkFeld = h('input', { value: m.link || '(Link fehlt – linksErzeugen ausführen)', readonly: true, onclick: ev => ev.target.select() });
     v.append(h('div', { class: 'card' },
-      h('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, h('h2', { style: 'margin:0' }, m.name),
+      h('div', { style: 'display:flex;justify-content:space-between;gap:8px' }, h('h2', { style: 'margin:0;cursor:pointer', title: 'Stunden & Tage ansehen', onclick: () => { ADM_RB = m.id; zeichne(); window.scrollTo(0, 0); } }, m.name),
         h('span', { class: 'badge ' + (m.heute ? 'b-ok' : 'b-warn') }, m.heute ? 'heute erfasst' : 'heute offen')),
       h('div', { class: 'small muted' }, (m.beschaeftigung || '') + ' · Sprache ' + (m.sprache || 'de').toUpperCase() + ' · ' + zahl(m.monat) + ' Std. im Monat' + (m.letzterBesuch ? ' · zuletzt in der App ' + dDe(m.letzterBesuch.slice(0, 16)) : ''), m.urlaub && m.urlaub.aktiv ? urlaubKarte(m.urlaub, true) : (m.urlaub ? ' · 🏖 ab ' + dDe(m.urlaub.ab) + ': ' + zahl(m.urlaub.anspruch) + ' Tage' : '')),
       h('label', {}, 'Persönlicher Link (per WhatsApp schicken, auf dem Handy zum Startbildschirm hinzufügen)'), linkFeld,
       h('div', { class: 'row', style: 'margin-top:8px' },
         h('button', { class: 'btn sec', style: 'min-height:44px;padding:10px', onclick: async () => { try { await navigator.clipboard.writeText(m.link); toast('Link kopiert'); } catch (e) { linkFeld.select(); toast('Link markiert – jetzt kopieren'); } } }, 'Link kopieren'),
-        h('button', { class: 'btn sec', style: 'min-height:44px;padding:10px', onclick: () => { ADM_RB = m.id; zeichne(); window.scrollTo(0, 0); } }, 'Rückblick'))));
+        h('button', { class: 'btn sec', style: 'min-height:44px;padding:10px', onclick: () => { ADM_RB = m.id; zeichne(); window.scrollTo(0, 0); } }, 'Stunden & Tage'))));
   });
   v.append(h('div', { class: 'card' }, h('h2', {}, 'Einträge der letzten 3 Wochen'),
     A.tage.length ? A.tage.map(d => h('div', { class: 'day' },
