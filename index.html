@@ -224,7 +224,7 @@ const I = {
     pruefen: 'Bitte prüfen und speichern', datum: 'Datum', art: 'Art', beginn: 'Beginn', ende: 'Ende', pauseMin: 'Pause (Min.)',
     arbeitszeit: 'Arbeitszeit', objekt: 'Objekt', stunden: 'Stunden', taetigkeit: 'Tätigkeit', adresse: 'Adresse des Kunden',
     weiteres: '+ Weiteres Objekt', entfernen: 'Entfernen', speichern: 'Speichern', abbrechen: 'Abbrechen', gespeichert: 'Gespeichert',
-    Arbeit: 'Arbeit', Urlaub: 'Urlaub', Krank: 'Krank', Feiertag: 'Feiertag',
+    Arbeit: 'Arbeit', Urlaub: 'Urlaub', Krank: 'Krank', Feiertag: 'Feiertag', 'Nicht erfasst': '0 Std. – nicht erfasst',
     Kundenauftrag: 'Kundenauftrag (andere Adresse)', kundeKurz: 'Kunde', Sonstiges: 'Sonstiges (Einkauf, Werkstatt)',
     wichtig: 'Wichtig für dich', alleAufgaben: 'Alle Aufgaben ansehen', keineAufgaben: 'Keine offenen Aufgaben. 👍',
     neu: 'NEU', bis: 'bis', p1: 'Wichtig', p2: 'Normal', p3: 'Wenn Zeit ist', erledigt: 'Erledigt', rueckmeldung: 'Rückmeldung an Kevin (optional)',
@@ -285,7 +285,7 @@ const I = {
     pruefen: 'Te rog verifică și salvează', datum: 'Data', art: 'Tip', beginn: 'Început', ende: 'Sfârșit', pauseMin: 'Pauză (min.)',
     arbeitszeit: 'Timp de lucru', objekt: 'Imobil', stunden: 'Ore', taetigkeit: 'Ce ai lucrat', adresse: 'Adresa clientului',
     weiteres: '+ Încă un imobil', entfernen: 'Șterge', speichern: 'Salvează', abbrechen: 'Anulează', gespeichert: 'Salvat',
-    Arbeit: 'Muncă', Urlaub: 'Concediu', Krank: 'Bolnav', Feiertag: 'Sărbătoare',
+    Arbeit: 'Muncă', Urlaub: 'Concediu', Krank: 'Bolnav', Feiertag: 'Sărbătoare', 'Nicht erfasst': '0 ore – neînregistrat',
     Kundenauftrag: 'Lucrare la client (altă adresă)', kundeKurz: 'Client', Sonstiges: 'Altele (cumpărături, atelier)',
     wichtig: 'Important pentru tine', alleAufgaben: 'Vezi toate sarcinile', keineAufgaben: 'Nicio sarcină deschisă. 👍',
     neu: 'NOU', bis: 'până la', p1: 'Important', p2: 'Normal', p3: 'Când ai timp', erledigt: 'Am terminat', rueckmeldung: 'Mesaj pentru Kevin (opțional)',
@@ -1277,6 +1277,8 @@ function verlaufKarte(D, wechsel) {
     h('div', { style: 'overflow-x:auto;margin-top:6px' }, h('table', { style: 'width:100%;border-collapse:collapse;font-size:14.5px' }, h('thead', {}, h('tr', {}, kopf)), h('tbody', {}, zeilen.concat([summe])))));
 }
 function vWoche(v) { rueckblick(v, null); v.append(h('details', { class: 'card' }, h('summary', {}, t('datenschutz')), h('p', { class: 'small' }, t('ds')))); }
+// Ein automatisch mit 0 Stunden eingetragener Tag wird beim Nachtragen wie ein leerer Tag mit den Standardwerten geöffnet.
+function standardWerte() { const s = S.me.std; return { art: 'Arbeit', beginn: s.beginn, ende: s.ende, pause: s.pause, pauseEingabe: s.pause, einsaetze: [{ objekt: s.objekt, stunden: null, taetigkeit: '', kundenadresse: '' }] }; }
 function rueckblick(v, maId) {
   maId = maId || null;
   if (RB.ma !== maId) { RB.ma = maId; RB.data = null; RB.monat = null; RB.fehler = ''; }
@@ -1332,7 +1334,7 @@ function rueckblick(v, maId) {
       fs.length ? h('div', { class: 'gal' }, fs.map(f => fotoKachel(f, false))) : null,
       antrag ? h('div', { class: antrag.status === 'beantragt' ? 'info' : 'bad', style: 'margin:6px 0' }, (antrag.status === 'beantragt' ? '📨 ' + t('beantragt') : '✕ ' + t('abgelehnt')) +
         (antrag.art === 'Arbeit' ? ' · ' + antrag.beginn + '–' + antrag.ende + ' (' + zahl(antrag.arbeitszeit) + ' ' + t('std') + ')' : ' · ' + t(antrag.art))) : null,
-      d && eigen ? h('button', { class: 'btn link', style: 'padding:4px 0;font-size:14px;text-align:left', onclick: () => { EDIT = Object.assign({}, d, { quelle: 'Manuell' }); TAB = 'heute'; zeichne(); window.scrollTo(0, 0); } },
+      d && eigen ? h('button', { class: 'btn link', style: 'padding:4px 0;font-size:14px;text-align:left', onclick: () => { EDIT = Object.assign({}, d, { quelle: 'Manuell' }, d.art === 'Nicht erfasst' ? standardWerte() : {}); TAB = 'heute'; zeichne(); window.scrollTo(0, 0); } },
         istGesperrt(datum) ? '🔒 ' + t('beantragen') : t('aendern')) : null));
   });
   v.append(liste);
@@ -1426,7 +1428,7 @@ function aTeam(v) {
   v.append(h('div', { class: 'card' }, h('h2', {}, 'Einträge der letzten 3 Wochen'),
     A.tage.length ? A.tage.map(d => h('div', { class: 'day' },
       h('div', { style: 'min-width:0' }, h('b', {}, dKurz(d.datum) + ' · ' + d.name),
-        h('div', { class: 'small muted' }, d.art !== 'Arbeit' ? d.art : d.einsaetze.map(e => objLabel(e.objekt, true) + (e.kundenadresse ? ' (' + e.kundenadresse + ')' : '') + ': ' + zahl(e.stunden) + ' Std.' + (e.taetigkeit ? ' – ' + e.taetigkeit : '')).join(' · ')),
+        h('div', { class: 'small muted' }, d.art !== 'Arbeit' ? (d.art === 'Nicht erfasst' ? '0 Std. – nicht erfasst (automatisch eingetragen)' : d.art) : d.einsaetze.map(e => objLabel(e.objekt, true) + (e.kundenadresse ? ' (' + e.kundenadresse + ')' : '') + ': ' + zahl(e.stunden) + ' Std.' + (e.taetigkeit ? ' – ' + e.taetigkeit : '')).join(' · ')),
         d.hinweise.length ? h('div', { class: 'xs', style: 'color:var(--warn)' }, '⚠ ' + d.hinweise.map(HDE).join('; ')) : null,
         d.originaltext ? h('details', {}, h('summary', {}, 'Originaltext (' + d.quelle + ')'), h('div', { class: 'small' }, d.originaltext)) : h('div', { class: 'xs muted' }, d.quelle + ' · erfasst ' + dDe(d.erfasstAm))),
       h('div', { style: 'text-align:right;white-space:nowrap' }, d.art === 'Arbeit' ? [h('b', {}, zahl(d.arbeitszeit) + ' Std.'), h('div', { class: 'xs muted' }, d.beginn + '–' + d.ende + ', ' + d.pause + ' Min.')] : ''))) : h('div', { class: 'muted' }, 'Noch keine Einträge.')));
