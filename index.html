@@ -211,7 +211,7 @@ const I = {
     mehrLaden: 'Mehr laden', zurueck: 'Zurück', nochmalLaden: 'Nochmal laden', wirdGeladen: 'Wird geladen …',
     sonstPflicht: 'Bitte kurz angeben, wo du warst oder was du gemacht hast.', notizSonst: 'Wo warst du / was hast du gemacht? (Pflicht)',
     notizKunde: 'Was wurde gemacht? (optional)', adressePflicht: 'Adresse des Kunden – Straße und Ort (Pflicht)',
-    arbeitsstunden: 'Arbeitsstunden', arbeitstage: 'Arbeitstage', von200: 'von 200 Std. – Urlaub, Krank und Feiertage sind darin nicht enthalten',
+    arbeitsstunden: 'Arbeitsstunden', arbeitstage: 'Arbeitstage', von200: 'von 200 Std. – angerechnete Feiertage sind enthalten, Urlaub und Krank nicht',
     entwurfVom: 'Entwurf vom', entwurfDatum: 'Beim Auswerten bitte das Datum prüfen.', fehlend: 'Noch nicht erfasst', nachtragen: 'Nachtragen',
     deinText: 'Dein Text', keinEintrag: 'kein Eintrag', fotosAnz: 'Fotos', vonWem: 'von', schliessen: 'Schließen',
     instTitel: 'App auf den Startbildschirm legen', instIos: 'Unten auf das Teilen-Symbol tippen, dann „Zum Home-Bildschirm“. Danach startet die App wie jede andere – ohne Browser.',
@@ -272,7 +272,7 @@ const I = {
     mehrLaden: 'Mai multe', zurueck: 'Înapoi', nochmalLaden: 'Încarcă din nou', wirdGeladen: 'Se încarcă …',
     sonstPflicht: 'Te rog scrie pe scurt unde ai fost sau ce ai făcut.', notizSonst: 'Unde ai fost / ce ai făcut? (obligatoriu)',
     notizKunde: 'Ce s-a lucrat? (opțional)', adressePflicht: 'Adresa clientului – strada și orașul (obligatoriu)',
-    arbeitsstunden: 'Ore lucrate', arbeitstage: 'Zile lucrate', von200: 'din 200 ore – concediul, boala și sărbătorile nu sunt incluse',
+    arbeitsstunden: 'Ore lucrate', arbeitstage: 'Zile lucrate', von200: 'din 200 ore – sărbătorile legale creditate sunt incluse, concediul și boala nu',
     entwurfVom: 'Ciornă din', entwurfDatum: 'La analiză verifică te rog data.', fehlend: 'Încă neînregistrat', nachtragen: 'Completează',
     deinText: 'Textul tău', keinEintrag: 'fără înregistrare', fotosAnz: 'Poze', vonWem: 'de la', schliessen: 'Închide',
     instTitel: 'Pune aplicația pe ecranul principal', instIos: 'Apasă jos pe simbolul de partajare, apoi „Adaugă la ecranul principal”. După aceea aplicația pornește ca oricare alta – fără browser.',
@@ -1326,7 +1326,7 @@ function rueckblick(v, maId) {
       h('div', { class: 'dayh' }, h('b', {}, dKurz(datum)),
         !d ? h('span', { class: 'small muted' }, t('keinEintrag'))
           : d.art === 'Arbeit' ? h('span', { style: 'white-space:nowrap' }, h('b', {}, zahl(d.arbeitszeit) + ' ' + t('std')), h('span', { class: 'xs muted' }, ' · ' + d.beginn + '–' + d.ende))
-            : h('span', { class: 'badge b-warn', style: 'margin:0' }, t(d.art))),
+            : h('span', { class: 'badge b-warn', style: 'margin:0' }, t(d.art) + (d.arbeitszeit ? ' · ' + zahl(d.arbeitszeit) + ' ' + t('std') : ''))),
       d && d.art === 'Arbeit' ? d.einsaetze.map(e => h('div', { class: 'small muted' }, objLabel(e.objekt, true) + (e.kundenadresse ? ' (' + e.kundenadresse + ')' : '') + ': ' + zahl(e.stunden) + ' ' + t('std') + (e.taetigkeit ? ' – ' + e.taetigkeit : ''))) : null,
       d && d.art === 'Arbeit' ? h('div', { class: 'xs muted' }, t('pause') + ' ' + d.pause + ' ' + t('min')) : null,
       hinweise.length ? h('div', { class: 'xs', style: 'color:var(--warn)' }, '⚠ ' + hinweise.map(c => eigen ? t('H_' + c) : HDE(c)).join(' ')) : null,
@@ -1362,7 +1362,7 @@ function pruefHinweis() {
 }
 function tagText(d) {
   if (!d) return [h('div', { class: 'muted' }, '– kein Eintrag –')];
-  return [h('div', {}, d.art === 'Arbeit' ? d.beginn + '–' + d.ende + ', ' + d.pause + ' Min. Pause' : d.art),
+  return [h('div', {}, d.art === 'Arbeit' ? d.beginn + '–' + d.ende + ', ' + d.pause + ' Min. Pause' : d.art + (d.arbeitszeit ? ' · ' + zahl(d.arbeitszeit) + ' Std. angerechnet' : '')),
     d.art === 'Arbeit' ? h('div', {}, h('b', { style: 'display:inline;font-size:inherit;color:inherit' }, zahl(d.arbeitszeit) + ' Std.')) : null,
     (d.einsaetze || []).map(e => h('div', {}, objLabel(e.objekt, true) + (e.kundenadresse ? ' (' + e.kundenadresse + ')' : '') + ': ' + zahl(e.stunden))),
     d.erfasstAm ? h('div', { class: 'xs muted' }, 'erfasst ' + dDe(d.erfasstAm) + (d.quelle ? ' · ' + d.quelle : '')) : null];
@@ -1428,10 +1428,10 @@ function aTeam(v) {
   v.append(h('div', { class: 'card' }, h('h2', {}, 'Einträge der letzten 3 Wochen'),
     A.tage.length ? A.tage.map(d => h('div', { class: 'day' },
       h('div', { style: 'min-width:0' }, h('b', {}, dKurz(d.datum) + ' · ' + d.name),
-        h('div', { class: 'small muted' }, d.art !== 'Arbeit' ? (d.art === 'Nicht erfasst' ? '0 Std. – nicht erfasst (automatisch eingetragen)' : d.art) : d.einsaetze.map(e => objLabel(e.objekt, true) + (e.kundenadresse ? ' (' + e.kundenadresse + ')' : '') + ': ' + zahl(e.stunden) + ' Std.' + (e.taetigkeit ? ' – ' + e.taetigkeit : '')).join(' · ')),
+        h('div', { class: 'small muted' }, d.art !== 'Arbeit' ? (d.art === 'Nicht erfasst' ? '0 Std. – nicht erfasst (automatisch eingetragen)' : d.art + (d.arbeitszeit ? ' (angerechnet)' : '')) : d.einsaetze.map(e => objLabel(e.objekt, true) + (e.kundenadresse ? ' (' + e.kundenadresse + ')' : '') + ': ' + zahl(e.stunden) + ' Std.' + (e.taetigkeit ? ' – ' + e.taetigkeit : '')).join(' · ')),
         d.hinweise.length ? h('div', { class: 'xs', style: 'color:var(--warn)' }, '⚠ ' + d.hinweise.map(HDE).join('; ')) : null,
         d.originaltext ? h('details', {}, h('summary', {}, 'Originaltext (' + d.quelle + ')'), h('div', { class: 'small' }, d.originaltext)) : h('div', { class: 'xs muted' }, d.quelle + ' · erfasst ' + dDe(d.erfasstAm))),
-      h('div', { style: 'text-align:right;white-space:nowrap' }, d.art === 'Arbeit' ? [h('b', {}, zahl(d.arbeitszeit) + ' Std.'), h('div', { class: 'xs muted' }, d.beginn + '–' + d.ende + ', ' + d.pause + ' Min.')] : ''))) : h('div', { class: 'muted' }, 'Noch keine Einträge.')));
+      h('div', { style: 'text-align:right;white-space:nowrap' }, d.art === 'Arbeit' ? [h('b', {}, zahl(d.arbeitszeit) + ' Std.'), h('div', { class: 'xs muted' }, d.beginn + '–' + d.ende + ', ' + d.pause + ' Min.')] : (d.arbeitszeit ? h('b', {}, zahl(d.arbeitszeit) + ' Std.') : '')))) : h('div', { class: 'muted' }, 'Noch keine Einträge.')));
   if (inst) v.append(inst);
 }
 
